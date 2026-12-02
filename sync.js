@@ -2,8 +2,9 @@
 // لازم يتحمّل بعد سكربت الصفحة الأساسي وبعد cloud.js
 (function () {
   if (typeof Cloud === "undefined" || !Cloud.sb) { console.warn("sync: ظبّط SUPABASE_URL و SUPABASE_KEY في cloud.js"); return; }
-  var sb = Cloud.sb, KINDS = ["assets", "records", "maintenance", "faults"], DK = "ac_fleet_data", QK = "ac-sync-queue";
+  var sb = Cloud.sb, KINDS = ["assets", "records", "maintenance", "faults", "settings"], DK = "ac_fleet_data", QK = "ac-sync-queue";
   var busy = false, applying = false, user = null, subscribed = false, err = false;
+  function sj(o) { return JSON.stringify(o, function (k, v) { if (v && typeof v === "object" && !Array.isArray(v)) { var s = {}; Object.keys(v).sort().forEach(function (x) { s[x] = v[x]; }); return s; } return v; }); }
   function jp(s, d) { try { var v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } }
   var queue = jp(localStorage.getItem(QK), []);
   var _set = Storage.prototype.setItem;
@@ -19,7 +20,7 @@
   function kindOf(k) { return k.slice(0, k.indexOf("|")); }
   function track(d) {
     var n = toMap(d), k;
-    for (k in n) if (!lastMap[k] || JSON.stringify(lastMap[k]) !== JSON.stringify(n[k])) queue.push({ op: "up", kind: kindOf(k), id: String(n[k].id), payload: n[k] });
+    for (k in n) if (!lastMap[k] || sj(lastMap[k]) !== sj(n[k])) queue.push({ op: "up", kind: kindOf(k), id: String(n[k].id), payload: n[k] });
     for (k in lastMap) if (!n[k]) queue.push({ op: "del", kind: kindOf(k), id: String(lastMap[k].id) });
     lastMap = n; persist(); setBadge(); flush();
   }
@@ -73,11 +74,12 @@
         KINDS.forEach(function (k) { (data[k] || []).forEach(function (x) { queue.push({ op: "up", kind: k, id: String(x.id), payload: x }); }); });
         persist(); flush(); return;
       }
-      var nd = { assets: [], records: [], maintenance: [], faults: [] };
+      var nd = { assets: [], records: [], maintenance: [], faults: [], settings: [] };
       r.data.forEach(function (x) { if (nd[x.kind]) nd[x.kind].push(x.payload); });
       if (!nd.assets.length) nd.assets = data.assets;
+      if (!nd.settings.length) { nd.settings = data.settings || []; nd.settings.forEach(function (x) { queue.push({ op: "up", kind: "settings", id: String(x.id), payload: x }); }); persist(); setTimeout(flush, 0); }
       nd.assets.sort(function (a, b) { return a.id < b.id ? -1 : 1; });
-      if (JSON.stringify(nd) !== JSON.stringify(data)) {
+      if (sj(toMap(nd)) !== sj(toMap(data))) {
         applying = true; data = nd; localStorage.setItem(DK, JSON.stringify(nd)); applying = false;
         lastMap = toMap(nd); renderAll();
       }
