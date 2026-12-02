@@ -3,7 +3,7 @@
 (function () {
   if (typeof Cloud === "undefined" || !Cloud.sb) { console.warn("sync: ظبّط SUPABASE_URL و SUPABASE_KEY في cloud.js"); return; }
   var sb = Cloud.sb, KINDS = ["assets", "records", "maintenance", "faults", "settings"], DK = "ac_fleet_data", QK = "ac-sync-queue";
-  var busy = false, applying = false, user = null, subscribed = false, err = false;
+  var lastErr = "", busy = false, applying = false, user = null, subscribed = false, err = false;
   function sj(o) { return JSON.stringify(o, function (k, v) { if (v && typeof v === "object" && !Array.isArray(v)) { var s = {}; Object.keys(v).sort().forEach(function (x) { s[x] = v[x]; }); return s; } return v; }); }
   function jp(s, d) { try { var v = JSON.parse(s); return v == null ? d : v; } catch (e) { return d; } }
   var queue = jp(localStorage.getItem(QK), []);
@@ -33,7 +33,7 @@
     var c = "var(--green)", t;
     if (!user) { c = "var(--amber)"; t = "غير مسجّل دخول"; }
     else if (!navigator.onLine) { c = "var(--amber)"; t = "بدون إنترنت" + (queue.length ? " · " + queue.length + " تعديل منتظر" : ""); }
-    else if (err) { c = "var(--red)"; t = "خطأ في المزامنة"; }
+    else if (err) { c = "var(--red)"; t = "خطأ في المزامنة" + (lastErr ? " (" + lastErr.slice(0, 40) + ")" : ""); }
     else if (queue.length) { c = "var(--amber)"; t = "جارٍ المزامنة (" + queue.length + ")"; }
     else t = "متزامن";
     badge.innerHTML = '<span style="color:' + c + '">●</span><span>' + t + "</span>" + (user ? '<a href="#" id="so" style="color:var(--blue)">خروج</a>' : "");
@@ -41,8 +41,8 @@
   }
 
   // ----- شاشة تسجيل الدخول -----
-  var ov = document.createElement("div"); ov.className = "modalback"; ov.style.zIndex = 60;
-  ov.innerHTML = '<div class="modal" style="width:min(380px,100%)"><div class="modalhead"><h3>تسجيل الدخول</h3></div><form class="formgrid" id="sl"><label class="wide">Email<input name="e" type="email" required autocomplete="username"></label><label class="wide">Password<input name="p" type="password" required autocomplete="current-password"></label><div class="wide" id="sm" style="color:var(--red);font-size:12px"></div><button class="btn primary wide" type="submit">دخول</button></form></div>';
+  var ov = document.createElement("div"); ov.className = "mb"; ov.style.zIndex = 60;
+  ov.innerHTML = '<div class="md" style="width:min(380px,100%)"><h3>تسجيل الدخول · Login</h3><form class="fg" id="sl"><label class="w">Email<input name="e" type="email" required autocomplete="username"></label><label class="w">Password<input name="p" type="password" required autocomplete="current-password"></label><div class="w" id="sm" style="color:var(--ac);font-size:12px"></div><button class="b p w" type="submit">دخول</button></form></div>';
   ov.querySelector("#sl").onsubmit = function (e) {
     e.preventDefault(); var f = e.target, m = ov.querySelector("#sm"); m.textContent = "";
     sb.auth.signInWithPassword({ email: f.e.value.trim(), password: f.p.value }).then(function (r) { if (r.error) m.textContent = "الإيميل أو الباسورد غلط"; });
@@ -61,12 +61,12 @@
         queue.shift(); persist();
       }
       err = false;
-    } catch (e) { err = true; console.warn("sync flush", e); }
+    } catch (e) { err = true; lastErr = String((e && e.message) || e); console.warn("sync flush", e); }
     busy = false; setBadge();
   }
   async function pull() {
     if (!user || queue.length || !navigator.onLine) return;
-    if (document.querySelector(".modalback")) { setTimeout(pull, 3000); return; } // ما نبدّلش البيانات والمستخدم بيعدّل
+    if (document.querySelector(".mb")) { setTimeout(pull, 3000); return; } // ما نبدّلش البيانات والمستخدم بيعدّل
     try {
       var r = await sb.from("fleet_items").select("kind,id,payload");
       if (r.error) throw r.error;
@@ -84,7 +84,7 @@
         lastMap = toMap(nd); renderAll();
       }
       err = false;
-    } catch (e) { err = true; console.warn("sync pull", e); }
+    } catch (e) { err = true; lastErr = String((e && e.message) || e); console.warn("sync pull", e); }
     setBadge();
   }
   var tmr; function later() { clearTimeout(tmr); tmr = setTimeout(pull, 600); }
@@ -109,5 +109,17 @@
     I18N.ar.sideText = "بيانات مشتركة · تعمل بدون إنترنت"; I18N.ar.localNote = "البيانات متزامنة بين كل أجهزة الفريق";
     translateUI();
   } catch (e) {}
+  window.SyncTools = {
+    info: function () { return { email: user && user.email, queue: queue.length, err: err ? lastErr : "", online: navigator.onLine }; },
+    // يخلّي السحابة نسخة طبق الأصل من بيانات الجهاز ده (بما فيها حذف اللي مش موجود عندك)
+    pushAll: async function () {
+      if (!user || !navigator.onLine) return false;
+      KINDS.forEach(function (k) { (data[k] || []).forEach(function (x) { queue.push({ op: "up", kind: k, id: String(x.id), payload: x }); }); });
+      var r = await sb.from("fleet_items").select("kind,id"), lm = toMap(data);
+      if (!r.error) r.data.forEach(function (x) { if (!lm[x.kind + "|" + x.id]) queue.push({ op: "del", kind: x.kind, id: x.id }); });
+      persist(); setBadge(); await flush(); return queue.length === 0;
+    },
+    pullNow: async function () { await flush(); await pull(); }
+  };
   start();
 })();
