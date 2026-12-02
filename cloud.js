@@ -1,5 +1,5 @@
 // cloud.js - الاتصال بقاعدة البيانات المشتركة (Supabase) + طابور أوفلاين للقراءات
-const SUPABASE_URL = "ikzwgzgqxvytxnxofimn";
+const SUPABASE_URL = "https://ikzwgzgqxvytxnxofimn.supabase.co";
 const SUPABASE_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImlrendnemdxeHZ5dHhueG9maW1uIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYxODQyMDcsImV4cCI6MjExMTc2MDIwN30.2MU7O6TDFer7qwFardRhSDiqkDtN1qbn95k2TaPBKAc";
 const Cloud = (() => {
   const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
