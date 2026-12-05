@@ -84,10 +84,15 @@
 
   // ----- شاشة تسجيل الدخول -----
   var ov = document.createElement("div"); ov.className = "mb"; ov.style.zIndex = 60;
-  ov.innerHTML = '<div class="md" style="width:min(380px,100%)"><h3>تسجيل الدخول · Login</h3><form class="fg" id="sl"><label class="w">Email<input name="e" type="email" required autocomplete="username"></label><label class="w">Password<input name="p" type="password" required autocomplete="current-password"></label><div class="w" id="sm" style="color:var(--ac);font-size:12px"></div><button class="b p w" type="submit">دخول</button></form></div>';
+  ov.innerHTML = '<div class="md" style="width:min(380px,100%)"><h3>تسجيل الدخول · Login</h3><p class="mu" style="margin:0 0 12px">سجّل دخولك مرة واحدة وهتفضل مسجّل على الجهاز ده.</p><form class="fg" id="sl"><label class="w">Email<input name="e" type="email" inputmode="email" autocapitalize="off" autocomplete="username" required></label><label class="w">Password<input name="p" type="password" autocomplete="current-password" required></label><label class="w chk"><input type="checkbox" id="sp"> إظهار الباسورد</label><div class="w" id="sm" style="color:var(--ac);font-size:12px"></div><button class="b p w" type="submit">دخول</button></form></div>';
+  try { var le = localStorage.getItem("ac-last-email"); if (le) ov.querySelector("[name=e]").value = le; } catch (e) {} // الإيميل بيتفتكر على الجهاز بس، مش مكتوب في الكود
+  ov.querySelector("#sp").onchange = function () { ov.querySelector("[name=p]").type = this.checked ? "text" : "password"; };
   ov.querySelector("#sl").onsubmit = function (e) {
     e.preventDefault(); var f = e.target, m = ov.querySelector("#sm"); m.textContent = "";
-    sb.auth.signInWithPassword({ email: f.e.value.trim(), password: f.p.value }).then(function (r) { if (r.error) m.textContent = "الإيميل أو الباسورد غلط"; });
+    sb.auth.signInWithPassword({ email: f.e.value.trim(), password: f.p.value }).then(function (r) {
+      if (r.error) m.textContent = /invalid/i.test(r.error.message || "") ? "الإيميل أو الباسورد غلط" : "تعذر الدخول: " + (r.error.message || "");
+      else { try { _set.call(localStorage, "ac-last-email", f.e.value.trim()); } catch (x) {} }
+    });
   };
 
   // ----- الرفع -----
@@ -165,7 +170,7 @@
   }
   async function start() {
     var s = await sb.auth.getSession(); user = s.data.session && s.data.session.user;
-    if (!user) { document.body.appendChild(ov); setBadge(); return; }
+    if (!user) { document.body.appendChild(ov); setBadge(); setTimeout(function () { var f = ov.querySelector('[name=e]'); (f.value ? ov.querySelector('[name=p]') : f).focus(); }, 60); return; }
     if (ov.parentNode) ov.remove();
     var rr = await sb.rpc("my_role");
     if (rr.error) { lastErr = String(rr.error.message || rr.error); var c = jp(localStorage.getItem(PK), null); role = c && c.e === user.email ? c.r : null; }
