@@ -101,6 +101,12 @@
         if ((j.v || 0) !== v0) return "again";
         delete revs[j.k]; delete synced[j.k]; put(RK, revs); return "done";
       }
+      if (j.kind === "assets" && role === "operator") { // المشغّل بيحدّث ساعات التشغيل والحالة بس (عن طريق دالة مخصوصة)
+        var o = await sb.rpc("ops_update_asset", { p_id: j.id, p_hours: (j.payload.hours === "" || j.payload.hours == null) ? null : Number(j.payload.hours), p_status: j.payload.status || null });
+        if (o.error) { if (PERM[o.error.code]) { dead(j, o.error); return "done"; } throw o.error; }
+        if ((j.v || 0) !== v0) return "again";
+        revs[j.k] = o.data.rev; synced[j.k] = clone(o.data.payload); put(RK, revs); return "done";
+      }
       for (var n = 0; n < 5; n++) {
         var rv = revs[j.k], r = await sb.rpc("save_item", { p_kind: j.kind, p_id: j.id, p_payload: j.payload, p_base_rev: rv == null ? null : rv, p_force: !!j.force });
         if (r.error) { if (PERM[r.error.code]) { dead(j, r.error); return "done"; } throw r.error; }
